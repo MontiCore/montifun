@@ -18,6 +18,7 @@ public class ReplInput implements AutoCloseable {
    * reads one non-empty user input
    *
    * @return the input of the user (may be multi-line)
+   *     or ":exit", if the end of the input has been reached
    */
   public String readUserInput() {
     while (true) {
@@ -28,7 +29,7 @@ public class ReplInput implements AutoCloseable {
         System.out.flush();
 
         if (!scanner.hasNextLine()) {
-          return "";
+          return ":exit";
         }
         String line = scanner.nextLine();
         isLastLine = !line.endsWith("\\");

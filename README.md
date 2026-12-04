@@ -98,6 +98,7 @@ java -jar MCMontiFun.jar <options>
 | `-s`, `--symboltable`   | `<files>` (space separated, optional) | Prints the symbol tables of the input artifacts in the specified files.                                                                        |
 | `-gen`, `--generate`    | `<directory>` (optional)              | Generates Java classes from the input artifacts into the specified directory (alpha).                                                          |
 | `--interpreter`         |                                       | Starts the interactive interpreter (REPL) (alpha). S. below.                                                                                   |
+| `--mcp`                 | `[host:]port`                         | Starts an MCP server at `http://[host:]port/mcp`. Without a host, it binds to localhost. S. below.                                             |
 
 ### REPL – Interactive Interpreter (alpha)
 
@@ -171,6 +172,37 @@ An input can span multiple lines by ending the lines with `\`
 > int f(int n) = n > 0 ? \
                  f(n - 1) + n : \
                  0;
+```
+
+### MCP Server
+
+MontiFun can be used by AI agents via the
+[Model Context Protocol](https://modelcontextprotocol.io) (MCP).
+
+```bash
+java -jar MCMontiFun.jar --mcp 8080
+```
+
+It serves the following MCP tools at `http://localhost:8080/mcp`:
+
+| Tool                    | Description                                                                                                 |
+|-------------------------|-------------------------------------------------------------------------------------------------------------|
+| `check_montifun`        | Parses a model, builds its symbol table, checks all context conditions and returns all errors and warnings. |
+| `pretty_print_montifun` | Parses a model and returns it pretty printed.                                                               |
+| `evaluate_montifun`     | Evaluates inputs in the REPL (alpha), optionally after loading the declarations of a model.                 |
+
+Models are passed either as text (`model`)
+or as path to a model file (`file`).
+Tool calls are aborted after 30 seconds
+(e.g., for non-terminating evaluations);
+each call can set its own time limit
+using the argument `timeout` (in seconds).
+Like the REPL, the evaluation is not sandboxed.
+
+For example, the server can be added to Claude Code with
+
+```bash
+claude mcp add --transport http montifun http://localhost:8080/mcp
 ```
 
 ## Further Information

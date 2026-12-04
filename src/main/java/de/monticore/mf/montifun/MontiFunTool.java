@@ -12,6 +12,7 @@ import de.monticore.mf.montifun._ast.ASTMFCompilationUnit;
 import de.monticore.mf.montifun._cocos.MontiFunCoCoChecker;
 import de.monticore.mf.montifun._symboltable.IMontiFunArtifactScope;
 import de.monticore.mf.montifun._symboltable.MontiFunSymbols2Json;
+import de.monticore.mf.montifun.mcp.MontiFunMcpServer;
 import de.monticore.mf.montifun.util.MFSymbolTableUtil;
 import de.monticore.mf.montifun.util.MontiFunRepl;
 import de.se_rwth.commons.logging.Log;
@@ -63,6 +64,11 @@ public class MontiFunTool extends MontiFunToolTOP {
 
     if (cmd.hasOption("interpreter")) {
       runInterpreterMode(cmd);
+      return;
+    }
+
+    if (cmd.hasOption("mcp")) {
+      runMcpServer(cmd.getOptionValue("mcp"));
       return;
     }
 
@@ -522,7 +528,33 @@ public class MontiFunTool extends MontiFunToolTOP {
         .get();
     options.addOption(interpreter);
 
+    Option mcp = Option.builder()
+        .longOpt("mcp")
+        .hasArg()
+        .argName("[host:]port")
+        .desc("Starts an MCP server (Streamable HTTP) at http://[host:]port/mcp. "
+            + "Without a host, it binds to the loopback interface (localhost).")
+        .get();
+    options.addOption(mcp);
+
     return options;
+  }
+
+  /**
+   * Serves the tool's functionality via MCP (blocks until shutdown).
+   *
+   * @param address the address to listen on, "[host:]port"
+   */
+  protected void runMcpServer(String address) {
+    try {
+      new MontiFunMcpServer(this).serve(address);
+    }
+    catch (IOException | IllegalArgumentException e) {
+      Log.error("0xAC785 Could not start the MCP server: " + e.getMessage());
+    }
+    catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   protected void runInterpreterMode(CommandLine cmd) {

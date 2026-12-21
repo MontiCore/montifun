@@ -51,4 +51,4 @@ jobs:
           path: dist
       - run: |
           gh release delete snapshot -y --cleanup-tag || true
-          gh release create snapshot dist/* --target ${{ github.sha }} -p -t "MontiFun SNAPSHOT" --generate-notes
+          gh release create snapshot dist/* --target ${{ github.sha }} -p -t "MontiFun SNAPSHOT" --notes "Latest build of dev at ${{ github.sha }}"

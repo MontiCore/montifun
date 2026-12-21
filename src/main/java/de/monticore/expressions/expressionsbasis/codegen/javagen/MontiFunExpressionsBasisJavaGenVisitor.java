@@ -3,19 +3,21 @@ package de.monticore.expressions.expressionsbasis.codegen.javagen;
 
 import de.monticore.codegen.javagen.JavaGenVisitorState;
 import de.monticore.expressions.expressionsbasis._ast.ASTNameExpression;
-import de.monticore.symbols.oosymbols._symboltable.MethodSymbol;
-import de.monticore.symboltable.IArtifactScope;
-import de.monticore.symboltable.IScope;
 import de.monticore.types.check.SymTypeExpression;
 import de.monticore.types.check.SymTypeOfFunction;
 
 import static de.monticore.codegen.javagen.SymTypeExpression2JavaConverter.getJavaTypePrint;
+import static de.monticore.mf.montifun.codegen.javagen.MontiFunJavaGenUtil.getGeneratedClassName;
+import static de.monticore.mf.montifun.codegen.javagen.MontiFunJavaGenUtil.isTopLevelFunction;
 import static de.monticore.types3.SymTypeRelations.normalize;
 import static de.monticore.types3.TypeCheck3.typeOf;
 
 /**
  * small fix until we get template based symbol printing
+ *
+ * @deprecated only exists until we have this information IN the symbol.
  */
+@Deprecated
 public class MontiFunExpressionsBasisJavaGenVisitor
     extends ExpressionsBasisJavaGenVisitor {
 
@@ -29,24 +31,14 @@ public class MontiFunExpressionsBasisJavaGenVisitor
     SymTypeExpression exprType = normalize(typeOf(node));
     if (exprType.isFunctionType()) {
       SymTypeOfFunction funcType = exprType.asFunctionType();
-      // hacky workaround until we use proper templates in the symbols:
-      // try to figure out if it is a MontiFun function
-      if (funcType.hasSymbol() &&
-          !(funcType.getSymbol() instanceof MethodSymbol) &&
-          funcType.getSymbol().isPresentAstNode()
-      ) {
-        String funcFullName = funcType.getSymbol().getFullName();
-        IScope scope = funcType.getSymbol().getEnclosingScope();
-        while (scope != null) {
-          if (scope instanceof IArtifactScope) {
-            funcFullName = scope.getName() + "::" + funcFullName; // missing intersection types
-            break;
-          }
-        }
+      if (funcType.hasSymbol() && isTopLevelFunction(funcType.getSymbol())) {
+        // missing intersection types
         getPrinter().print("((");
         getPrinter().print(getJavaTypePrint(exprType));
         getPrinter().print(") ");
-        getPrinter().print(funcFullName);
+        getPrinter().print(getGeneratedClassName(funcType.getSymbol()));
+        getPrinter().print("::");
+        getPrinter().print(funcType.getSymbol().getName());
         getPrinter().print(")");
         didPrint = true;
       }

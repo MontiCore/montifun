@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
@@ -33,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -103,6 +105,17 @@ public class MontiFunMcpServer extends McpHttpServer {
             Context conditions are not checked (use check_montifun).""",
         modelSchema(false),
         this::prettyPrint
+    );
+
+    addTool("generate_java_montifun",
+        """
+            Generates Java code from a MontiFun model (alpha), \
+            if it is well-formed (s. check_montifun), \
+            and returns the generated Java files. \
+            The generated code requires the MontiCore Java runtime \
+            (de.monticore:javagen-runtime).""",
+        modelSchema(true),
+        this::generateJava
     );
 
     addTool("evaluate_montifun",
@@ -252,19 +265,37 @@ public class MontiFunMcpServer extends McpHttpServer {
   // tools
 
   protected ToolResult check(JsonObject args) throws IOException, InterruptedException {
-    List<String> cliArgs = new ArrayList<>(List.of("-c"));
-    String path = optionalString(args, "path");
-    if (path != null) {
-      cliArgs.addAll(List.of("-p", path));
-    }
-    cliArgs.add("-i");
     ToolResult result = runOnModel(args, true, Kind.TOOL,
-        file -> concat(cliArgs, file.orElseThrow())
+        file -> cliArgs(args, file.orElseThrow(), "-c")
     );
     if (!result.isError() && result.text().isEmpty()) {
       return ToolResult.ok("The model is well-formed.");
     }
     return result;
+  }
+
+  protected ToolResult generateJava(JsonObject args) throws IOException, InterruptedException {
+    Path outputDir = Files.createTempDirectory("montifun-mcp-gen");
+    try {
+      ToolResult result = runOnModel(args, true, Kind.TOOL,
+          file -> cliArgs(args, file.orElseThrow(), "-gen", outputDir.toString())
+      );
+      if (result.isError()) {
+        return result;
+      }
+      StringBuilder java = new StringBuilder(result.text());
+      try (Stream<Path> files = Files.walk(outputDir)) {
+        for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
+          String name = outputDir.relativize(file).toString().replace(File.separatorChar, '/');
+          java.append("\n\n// File: ").append(name).append("\n")
+              .append(compactBlankLines(Files.readString(file)));
+        }
+      }
+      return ToolResult.ok(java.toString().strip());
+    }
+    finally {
+      deleteRecursively(outputDir);
+    }
   }
 
   protected ToolResult prettyPrint(JsonObject args) throws IOException, InterruptedException {
@@ -449,8 +480,37 @@ public class MontiFunMcpServer extends McpHttpServer {
     return Duration.ofMillis(Math.max(1, (long) (element.getAsDouble() * 1000)));
   }
 
-  protected List<String> concat(List<String> list, String... more) {
-    return concat(list, List.of(more));
+  /**
+   * @return the arguments of the command line tool:
+   *     the options, the symbol path (if given), and the model file as input
+   */
+  protected List<String> cliArgs(JsonObject args, String file, String... options) {
+    List<String> cliArgs = new ArrayList<>(List.of(options));
+    String path = optionalString(args, "path");
+    if (path != null) {
+      cliArgs.addAll(List.of("-p", path));
+    }
+    cliArgs.addAll(List.of("-i", file));
+    return cliArgs;
+  }
+
+  /**
+   * @return the text without trailing whitespace in lines
+   *     and without multiple consecutive blank lines
+   */
+  protected String compactBlankLines(String text) {
+    return text.replace("\r\n", "\n")
+        .replaceAll("(?m)[ \t]+$", "")
+        .replaceAll("\n{3,}", "\n\n");
+  }
+
+  /**
+   * Deletes the directory and its contents, as far as possible
+   */
+  protected void deleteRecursively(Path dir) throws IOException {
+    try (Stream<Path> paths = Files.walk(dir)) {
+      paths.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+    }
   }
 
   protected List<String> concat(List<String> list, List<String> more) {

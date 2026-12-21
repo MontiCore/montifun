@@ -27,6 +27,7 @@ jobs:
       - run: |
           mkdir dist
           cp target/libs/MCMontiFun.jar dist/
+          cp language-server/target/libs/montifun-language-server-*-language-server.jar dist/
           cp language-server/target/generated-sources/MontiFun/plugins/montifun-vscode-plugin/*.vsix dist/
           cp language-server/montifun-intellij-plugin/target/distributions/*.zip dist/
       - uses: actions/upload-artifact@v4

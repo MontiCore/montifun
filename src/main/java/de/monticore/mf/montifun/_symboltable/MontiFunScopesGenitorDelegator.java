@@ -10,13 +10,40 @@ package de.monticore.mf.montifun._symboltable;
 
 import com.google.common.base.Preconditions;
 import de.monticore.expressions.expressionsbasis._ast.ASTExpression;
+import de.monticore.mf.montifun._ast.ASTMFCompilationUnit;
 import de.monticore.mf.montifun._ast.ASTMFConstantDeclaration;
 import de.monticore.mf.montifun._ast.ASTMFFunctionDeclaration;
+import de.monticore.mf.montifun.util.MFSymbolTableUtil;
 import de.monticore.symbols.basicsymbols._symboltable.FunctionSymbol;
 import de.monticore.symbols.basicsymbols._symboltable.VariableSymbol;
+import de.monticore.symboltable.ImportStatement;
+import de.monticore.types.mcbasictypes._ast.ASTMCImportStatement;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class MontiFunScopesGenitorDelegator
     extends MontiFunScopesGenitorDelegatorTOP {
+
+  @Override
+  public IMontiFunArtifactScope createFromAST(ASTMFCompilationUnit rootNode) {
+    IMontiFunArtifactScope artifactScope = super.createFromAST(rootNode);
+    // scope name
+    artifactScope.setName(rootNode.getMFArtifact().getName());
+    if (rootNode.isPresentMCPackageDeclaration()) {
+      artifactScope.setPackageName(
+          rootNode.getMCPackageDeclaration().getMCQualifiedName().getQName()
+      );
+    }
+    // imports
+    List<ImportStatement> imports =
+        new ArrayList<>(MFSymbolTableUtil.getDefaultImports());
+    for (ASTMCImportStatement imp : rootNode.getMCImportStatementList()) {
+      imports.add(new ImportStatement(imp.getQName(), imp.isStar()));
+    }
+    artifactScope.setImportsList(imports);
+    return artifactScope;
+  }
 
   /**
    * Adds a function declaration to the enclosing scope.

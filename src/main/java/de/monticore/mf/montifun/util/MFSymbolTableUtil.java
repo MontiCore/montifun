@@ -9,7 +9,8 @@ import de.monticore.mf.montifun.MontiFunMill;
 import de.monticore.mf.montifun._ast.ASTMFCompilationUnit;
 import de.monticore.mf.montifun._symboltable.IMontiFunArtifactScope;
 import de.monticore.mf.montifun._symboltable.MontiFunScopesGenitorDelegator;
-import de.monticore.mf.montifun._symboltable.MontiFunSymbolTableCompleter;
+import de.monticore.mf.montifun._symboltable.MontiFunSymbolTableCompleterExplicitlyTyped;
+import de.monticore.mf.montifun._symboltable.MontiFunSymbolTableCompleterImplicitlyTyped;
 import de.monticore.mf.montifun._symboltable.MontiFunSymbols2Json;
 import de.monticore.mf.montifun._visitor.MontiFunTraverser;
 import de.monticore.mf.montifun.util.library.MFCollectionType;
@@ -29,6 +30,7 @@ import de.monticore.symbols.oosymbols._symboltable.OOTypeSymbolDeSer;
 import de.monticore.symboltable.ImportStatement;
 import de.se_rwth.commons.logging.Log;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -96,9 +98,20 @@ public class MFSymbolTableUtil {
   }
 
   static public void runSymTabCompleter(ASTNode ast) {
+    runSymTabCompleter(List.of(ast));
+  }
+
+  static public void runSymTabCompleter(Collection<? extends ASTNode> asts) {
+    // Phase 1 – explicit types for MontiFun declarations
+    MontiFunTraverser explicitlyTypedCompleter = MontiFunMill.inheritanceTraverser();
+    explicitlyTypedCompleter.add4MontiFun(new MontiFunSymbolTableCompleterExplicitlyTyped());
+    asts.forEach(ast -> ast.accept(explicitlyTypedCompleter));
+
+    // Phase 2
     MontiFunTraverser symTabCompleter = MontiFunMill.inheritanceTraverser();
 
-    MontiFunSymbolTableCompleter montiFunCompleter = new MontiFunSymbolTableCompleter();
+    MontiFunSymbolTableCompleterImplicitlyTyped montiFunCompleter =
+        new MontiFunSymbolTableCompleterImplicitlyTyped();
     symTabCompleter.add4MontiFun(montiFunCompleter);
     symTabCompleter.setMontiFunHandler(montiFunCompleter);
 
@@ -118,7 +131,7 @@ public class MFSymbolTableUtil {
         new LambdaExpressionsSTCompleteTypes2();
     symTabCompleter.add4LambdaExpressions(lambdaExprCompleter);
 
-    ast.accept(symTabCompleter);
+    asts.forEach(ast -> ast.accept(symTabCompleter));
   }
 
   /**

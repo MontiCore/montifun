@@ -188,8 +188,8 @@ public class MontiFunTool extends MontiFunToolTOP {
       // Complete symbol table
       for (ASTMFCompilationUnit compilationUnit : inputMontiFuns) {
         MontiFunMill.scopesGenitorDelegator().createFromAST(compilationUnit);
-        MFSymbolTableUtil.runSymTabCompleter(compilationUnit);
       }
+      MFSymbolTableUtil.runSymTabCompleter(inputMontiFuns);
 
       // CoCos
       Log.enableFailQuick(false);

@@ -7,5 +7,6 @@ montifun a {
 
   dependencyA = 42;
   Integer bPlus1() = dependencyB() + 1;
+  Integer bPlus2() = let Integer b = DependencyB2() in b + 2;
 
 }

@@ -1,0 +1,12 @@
+/* (c) https://github.com/MontiCore/monticore */
+
+// use a function before its declaration
+montifun forwardReferences {
+
+  long plusTwo(long x) = let long y = increment(x) in increment(y);
+
+  long -> long incrementFunction() = increment;
+
+  long increment(long x) = x + 1;
+
+}

@@ -194,16 +194,7 @@ public class MontiFunTool extends MontiFunToolTOP {
 
       // CoCos
       Log.enableFailQuick(false);
-      for (ASTMFCompilationUnit compUnit : inputMontiFuns) {
-        MontiFunCoCoChecker checker =
-            MontiFunCoCoChecker.getCheckerForAllCoCosPhase1();
-        checker.checkAll(compUnit);
-      }
-      for (ASTMFCompilationUnit compUnit : inputMontiFuns) {
-        MontiFunCoCoChecker checker =
-            MontiFunCoCoChecker.getCheckerForAllCoCosPhase2();
-        checker.checkAll(compUnit);
-      }
+      inputMontiFuns.forEach(this::runDefaultCoCos);
       //to not proceed if CoCos fail
       if (Log.getErrorCount() > 0) {
         Log.warn("encountered errors, will not generate symbol tables/java code/etc.");
@@ -540,6 +531,16 @@ public class MontiFunTool extends MontiFunToolTOP {
     options.addOption(mcp);
 
     return options;
+  }
+
+  @Override
+  public void runDefaultCoCos(ASTMFCompilationUnit ast) {
+    MontiFunCoCoChecker.getCheckerForAllCoCosPhase1().checkAll(ast);
+    MontiFunCoCoChecker.getCheckerForAllCoCosPhase2().checkAll(ast);
+  }
+
+  @Override
+  public void runAdditionalCoCos(ASTMFCompilationUnit ast) {
   }
 
   protected void runInterpreterMode(CommandLine cmd) {

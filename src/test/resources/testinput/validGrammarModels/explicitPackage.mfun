@@ -1,0 +1,13 @@
+/* (c) https://github.com/MontiCore/monticore */
+package pkg;
+
+// simple example with an explicit package.
+montifun explicitPackage {
+
+  int increment(int x) = x + 1;
+
+  int plusTwo(int x) = increment(increment(x));
+
+  int -> int incrementFunction() = increment;
+
+}

@@ -58,7 +58,7 @@ public class MontiFunExpressionJavaGenerator
     traverser.setBitExpressionsHandler(visBitExpressions);
 
     CommonExpressionsJavaGenVisitor visCommonExpressions =
-        new CommonExpressionsJavaGenVisitor(state);
+        new MontiFunCommonExpressionsJavaGenVisitor(state);
     traverser.setCommonExpressionsHandler(visCommonExpressions);
 
     LambdaExpressionsJavaGenVisitor visLambdaExpressions =

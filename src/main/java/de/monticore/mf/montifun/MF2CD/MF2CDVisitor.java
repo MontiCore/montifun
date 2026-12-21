@@ -49,6 +49,11 @@ import static de.monticore.types3.TypeCheck3.typeOf;
 
 public class MF2CDVisitor implements MontiFunVisitor2 {
 
+  /**
+   * package of the generated class of an artifact without package declaration
+   */
+  public static final String DEFAULT_PACKAGE = "de.monticore.mf";
+
   protected ASTCDCompilationUnit cdCompilationUnit;
 
   protected ASTCDClass mainClass;
@@ -84,9 +89,7 @@ public class MF2CDVisitor implements MontiFunVisitor2 {
     }
     else {
       cdPackageBuilder.setMCQualifiedName(new ASTMCQualifiedNameBuilder()
-          .addParts("de")
-          .addParts("monticore")
-          .addParts("mf")
+          .setPartsList(List.of(DEFAULT_PACKAGE.split("\\.")))
           .build()
       );
     }

@@ -20,6 +20,6 @@ rootProject.name = 'montifun'
 
 include 'montifun-gradle-plugin'
 include 'language-server'
-if (("true").equals(providers.gradleProperty('buildIntelliJPlugin'))) {
+if (("true").equals(providers.gradleProperty('buildIntelliJPlugin').getOrNull())) {
   include 'language-server:montifun-intellij-plugin'
 }

@@ -68,7 +68,8 @@ public class MontiFunTool extends MontiFunToolTOP {
     }
 
     if (cmd.hasOption("mcp")) {
-      runMcpServer(cmd.getOptionValue("mcp"));
+      // blocks until shutdown; without [host:]port, a free port is used
+      new MontiFunMcpServer(this).serveCLI(cmd.getOptionValue("mcp", "0"));
       return;
     }
 
@@ -530,31 +531,15 @@ public class MontiFunTool extends MontiFunToolTOP {
 
     Option mcp = Option.builder()
         .longOpt("mcp")
-        .hasArg()
+        .optionalArg(true)
         .argName("[host:]port")
         .desc("Starts an MCP server (Streamable HTTP) at http://[host:]port/mcp. "
-            + "Without a host, it binds to the loopback interface (localhost).")
+            + "Without a host, it binds to the loopback interface (localhost). "
+            + "Without a port, it binds to a free port assigned by the OS.")
         .get();
     options.addOption(mcp);
 
     return options;
-  }
-
-  /**
-   * Serves the tool's functionality via MCP (blocks until shutdown).
-   *
-   * @param address the address to listen on, "[host:]port"
-   */
-  protected void runMcpServer(String address) {
-    try {
-      new MontiFunMcpServer(this).serve(address);
-    }
-    catch (IOException | IllegalArgumentException e) {
-      Log.error("0xAC785 Could not start the MCP server: " + e.getMessage());
-    }
-    catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-    }
   }
 
   protected void runInterpreterMode(CommandLine cmd) {

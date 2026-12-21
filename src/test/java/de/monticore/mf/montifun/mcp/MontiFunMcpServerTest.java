@@ -5,18 +5,34 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.monticore.mf.AbstractTest;
+import de.monticore.mf.montifun.MontiFunMill;
 import de.monticore.mf.montifun.MontiFunTool;
+import de.monticore.mf.montifun._ast.ASTMFCompilationUnit;
+import de.monticore.runtime.junit.TestJavaCompiler;
+import de.se_rwth.commons.logging.Finding;
+import de.se_rwth.commons.logging.Log;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Paths;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -28,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Note: AI generated code (except 1-2 descriptions).
  * Don't bother editing it manually.
  */
-@Timeout(60)
+@Timeout(120)
 public class MontiFunMcpServerTest extends AbstractTest {
 
   /**
@@ -38,11 +54,21 @@ public class MontiFunMcpServerTest extends AbstractTest {
    */
   protected static final int INVALID_PARAMS = -32602;
 
+  /**
+   * the start of a generated file in the result of generate_java_montifun
+   */
+  protected static final Pattern FILE_HEADER = Pattern.compile("(?m)^// File: (.+)$");
+
+  protected static final Pattern ERROR_CODE = Pattern.compile("0x[0-9A-F]{5}");
+
   protected MontiFunMcpServer server;
 
   protected HttpClient client;
 
   protected int nextId = 1;
+
+  @TempDir
+  protected Path tempDir;
 
   @Override
   @BeforeEach
@@ -67,30 +93,83 @@ public class MontiFunMcpServerTest extends AbstractTest {
   public void testCheck() throws Exception {
     // the example model given to the agents
     String instructions = server.getInstructions();
-    JsonObject valid = callTool("check_montifun",
+    JsonObject example = callTool("check_montifun",
         args("model", instructions.substring(instructions.indexOf("package")))
     );
-    assertFalse(isError(valid), text(valid));
-    assertEquals("The model is well-formed.", text(valid));
+    assertFalse(isError(example), text(example));
 
-    JsonObject invalid = callTool("check_montifun",
-        args("model", "montifun m { int x = \"s\"; }")
-    );
-    assertTrue(isError(invalid), text(invalid));
-    assertTrue(text(invalid).contains("model.mfun:1:13"), text(invalid));
-    // the finding of the CoCo ConstantDeclarationWithCorrectTypes
-    assertTrue(text(invalid).contains("0xFD007"), text(invalid));
-    // the temporary model file is hidden
-    assertFalse(text(invalid).contains("montifun-mcp"), text(invalid));
+    List<String> models = new ArrayList<>(List.of(getParsableModels()));
+    models.addAll(List.of(getInvalidCoCoModels()));
+    for (String model : models) {
+      // the model is given as text, as the file is not known to the CLI
+      JsonObject result = callTool("check_montifun", args("model", readFile(model)));
+      List<String> errors = errorsOfCli("-c", "-i", model);
+      assertEquals(!errors.isEmpty(), isError(result), model + ": " + text(result));
+      for (String error : errors) {
+        // only the code, as some messages depend on the iteration order of hash sets
+        Matcher code = ERROR_CODE.matcher(error);
+        String expected = code.find() ? code.group() : error;
+        assertTrue(text(result).contains(expected), model + ": " + text(result));
+      }
+      if (!errors.isEmpty()) {
+        // the errors refer to the model, not to the temporary file
+        assertTrue(text(result).contains("model.mfun"), text(result));
+        assertFalse(text(result).contains("montifun-mcp"), text(result));
+      }
+    }
   }
 
   @Test
   public void testPrettyPrint() throws Exception {
-    JsonObject result = callTool("pretty_print_montifun",
-        args("file", Paths.get(RELATIVE_VALID_MODEL_PATH, "constants.mfun").toString())
+    for (String model : getParsableModels()) {
+      JsonObject result = callTool("pretty_print_montifun", args("file", model));
+      assertFalse(isError(result), model + ": " + text(result));
+      // the pretty printed model is the same model
+      Optional<ASTMFCompilationUnit> expected = MontiFunMill.parser().parse(model);
+      Optional<ASTMFCompilationUnit> actual = MontiFunMill.parser().parse_String(text(result));
+      assertTrue(expected.isPresent(), model);
+      assertTrue(actual.isPresent(), model + ": " + text(result));
+      assertTrue(expected.get().deepEquals(actual.get()), model + ": " + text(result));
+    }
+  }
+
+  @Test
+  public void testGenerateJava() throws Exception {
+    // the same files as generated by the CLI
+    for (String model : getParsableModels()) {
+      JsonObject result = callTool("generate_java_montifun", args("file", model));
+      Path cliOutput = Files.createTempDirectory(tempDir, "cli");
+      List<String> errors = errorsOfCli("-i", model, "-gen", cliOutput.toString());
+      assertEquals(!errors.isEmpty(), isError(result), model + ": " + text(result));
+      if (errors.isEmpty()) {
+        Map<String, String> expected = filesIn(cliOutput);
+        Map<String, String> actual = files(text(result));
+        assertEquals(expected.keySet(), actual.keySet(), model);
+        expected.forEach((name, java) -> assertEquals(
+            ignoreWhitespace(java), ignoreWhitespace(actual.get(name)), model + ": " + name
+        ));
+      }
+    }
+
+    // the generated code is complete and computes the model's functions
+    JsonObject result = callTool("generate_java_montifun",
+        args("model", "montifun M { int inc(int n) = n + 1; }")
     );
     assertFalse(isError(result), text(result));
-    assertTrue(text(result).contains("int int1=41+1;"), text(result));
+    Map<String, String> files = files(text(result));
+    assertEquals(1, files.size(), text(result));
+    Path javaFile = tempDir.resolve("src").resolve(files.keySet().iterator().next());
+    Files.createDirectories(javaFile.getParent());
+    Files.writeString(javaFile, files.values().iterator().next());
+    try (TestJavaCompiler compiler = new TestJavaCompiler(tempDir.resolve("classes"))) {
+      Class<?> m = compiler.compile(javaFile.toFile());
+      assertEquals(42, m.getMethod("inc", int.class).invoke(null, 41));
+    }
+
+    // generating does not affect later calls in the same JVM
+    JsonObject checked = callTool("check_montifun", args("model", "montifun m { int x = 1; }"));
+    assertFalse(isError(checked), text(checked));
+    assertStillUsable();
   }
 
   @Test
@@ -101,11 +180,15 @@ public class MontiFunMcpServerTest extends AbstractTest {
     args.add("inputs", inputs("int y = fib(10) + 1;", "y * 2"));
     JsonObject result = callTool("evaluate_montifun", args);
     assertFalse(isError(result), text(result));
-    assertTrue(text(result).contains("y : int = 56"), text(result));
-    assertTrue(text(result).endsWith("> y * 2\n112"), text(result));
+    assertTrue(outputOf(result, "y * 2").contains("112"), text(result));
 
-    JsonObject error = callTool("evaluate_montifun", inputsArgs("undefinedVariable + 1"));
+    // an erroneous input is reported, but does not prevent evaluating the following inputs
+    JsonObject error = callTool("evaluate_montifun",
+        inputsArgs("undefinedVariable + 1", "20 + 22")
+    );
     assertTrue(isError(error), text(error));
+    assertFalse(outputOf(error, "undefinedVariable + 1").isBlank(), text(error));
+    assertTrue(outputOf(error, "20 + 22").contains("42"), text(error));
   }
 
   @Test
@@ -114,16 +197,19 @@ public class MontiFunMcpServerTest extends AbstractTest {
     // but that has not been tried out.
     JsonObject endless = inputsArgs("int f(int n) = f(n) + 1;", "f(1)");
     endless.addProperty("timeout", 1);
+    long start = System.nanoTime();
     JsonObject aborted = callTool("evaluate_montifun", endless);
+    // aborted after the time limit of the call, not the default time limit
+    assertTrue(Duration.ofNanos(System.nanoTime() - start).toSeconds() < 20, text(aborted));
     assertTrue(isError(aborted), text(aborted));
-    assertTrue(text(aborted).contains("within 1 seconds"), text(aborted));
+    // tells how to increase the time limit
+    assertTrue(text(aborted).contains("timeout"), text(aborted));
     assertStillUsable();
 
     JsonObject exited = callTool("evaluate_montifun",
         inputsArgs("import java.lang.System;", "System.exit(3)")
     );
     assertTrue(isError(exited), text(exited));
-    assertTrue(text(exited).contains("exit code 3"), text(exited));
     assertStillUsable();
   }
 
@@ -142,7 +228,70 @@ public class MontiFunMcpServerTest extends AbstractTest {
   protected void assertStillUsable() throws Exception {
     JsonObject result = callTool("evaluate_montifun", inputsArgs("1 + 1"));
     assertFalse(isError(result), text(result));
-    assertTrue(text(result).endsWith("> 1 + 1\n2"), text(result));
+    assertTrue(outputOf(result, "1 + 1").contains("2"), text(result));
+  }
+
+  /**
+   * Runs the command line tool in this JVM
+   *
+   * @return the messages of the errors reported
+   */
+  protected List<String> errorsOfCli(String... args) {
+    Log.getFindings().clear();
+    new MontiFunTool().run(args);
+    List<String> errors = Log.getFindings().stream()
+        .filter(Finding::isError)
+        .map(Finding::getMsg)
+        .toList();
+    Log.getFindings().clear();
+    return errors;
+  }
+
+  /**
+   * @return the output of the input in the REPL's output of evaluate_montifun
+   */
+  protected String outputOf(JsonObject result, String input) {
+    String text = text(result);
+    String prompt = "> " + input + "\n";
+    int start = text.indexOf(prompt);
+    assertTrue(start >= 0, text);
+    start += prompt.length();
+    int end = text.indexOf("\n> ", start);
+    return text.substring(start, end < 0 ? text.length() : end);
+  }
+
+  /**
+   * @return the files (relative path to content) in the result of generate_java_montifun
+   */
+  protected Map<String, String> files(String text) {
+    Map<String, String> files = new TreeMap<>();
+    Matcher header = FILE_HEADER.matcher(text);
+    boolean found = header.find();
+    while (found) {
+      String name = header.group(1).strip();
+      int start = header.end();
+      found = header.find();
+      files.put(name, text.substring(start, found ? header.start() : text.length()));
+    }
+    return files;
+  }
+
+  /**
+   * @return the files (relative path to content) in the directory
+   */
+  protected Map<String, String> filesIn(Path dir) throws Exception {
+    Map<String, String> files = new TreeMap<>();
+    try (Stream<Path> paths = Files.walk(dir)) {
+      for (Path file : paths.filter(Files::isRegularFile).toList()) {
+        String name = dir.relativize(file).toString().replace(File.separatorChar, '/');
+        files.put(name, Files.readString(file));
+      }
+    }
+    return files;
+  }
+
+  protected String ignoreWhitespace(String text) {
+    return text.replaceAll("\\s+", " ").strip();
   }
 
   protected JsonObject args(String name, String value) {

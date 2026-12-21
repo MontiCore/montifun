@@ -98,7 +98,7 @@ java -jar MCMontiFun.jar <options>
 | `-s`, `--symboltable`   | `<files>` (space separated, optional) | Prints the symbol tables of the input artifacts in the specified files.                                                                        |
 | `-gen`, `--generate`    | `<directory>` (optional)              | Generates Java classes from the input artifacts into the specified directory (alpha).                                                          |
 | `--interpreter`         |                                       | Starts the interactive interpreter (REPL) (alpha). S. below.                                                                                   |
-| `--mcp`                 | `[host:]port`                         | Starts an MCP server at `http://[host:]port/mcp`. Without a host, it binds to localhost. S. below.                                             |
+| `--mcp`                 | `[host:]port` (optional)              | Starts an MCP server at `http://[host:]port/mcp`. Without a host, it binds to localhost; without a port, to a free port. S. below.             |
 
 ### REPL – Interactive Interpreter (alpha)
 
@@ -185,11 +185,12 @@ java -jar MCMontiFun.jar --mcp 8080
 
 It serves the following MCP tools at `http://localhost:8080/mcp`:
 
-| Tool                    | Description                                                                                                 |
-|-------------------------|-------------------------------------------------------------------------------------------------------------|
-| `check_montifun`        | Parses a model, builds its symbol table, checks all context conditions and returns all errors and warnings. |
-| `pretty_print_montifun` | Parses a model and returns it pretty printed.                                                               |
-| `evaluate_montifun`     | Evaluates inputs in the REPL (alpha), optionally after loading the declarations of a model.                 |
+| Tool                     | Description                                                                                                 |
+|--------------------------|-------------------------------------------------------------------------------------------------------------|
+| `check_montifun`         | Parses a model, builds its symbol table, checks all context conditions and returns all errors and warnings. |
+| `pretty_print_montifun`  | Parses a model and returns it pretty printed.                                                               |
+| `generate_java_montifun` | Generates Java code from a well-formed model (alpha) and returns the generated files.                       |
+| `evaluate_montifun`      | Evaluates inputs in the REPL (alpha), optionally after loading the declarations of a model.                 |
 
 Models are passed either as text (`model`)
 or as path to a model file (`file`).

@@ -1,0 +1,40 @@
+/* (c) https://github.com/MontiCore/monticore */
+plugins {
+  id 'java'
+  id 'de.monticore.language-server' version "$mc_version"
+}
+
+configurations.grammar.attributes {
+  attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, "monticore-grammar-api"))
+  attribute(Attribute.of('monticore.generator.sourceset', String), "main")
+}
+
+dependencies {
+  grammar project(":")
+  implementation project(":")
+  implementation "de.monticore.language-server:monticore-language-server-runtime:$mc_version"
+}
+
+task autoconfigure(type: de.mclsg.task.AutoconfigureTask) {
+  mclsg {
+    languageName = "de.monticore.mf.MontiFun"
+    fileExtension = "mfun"
+  }
+  if ("true" == findProperty('buildVscodePlugin')) {
+    including(de.mclsg.TaskTypes.VSCODE_PLUGIN)
+  }
+}
+compileJava.dependsOn autoconfigure
+
+packMontiFunLanguageServer {
+  archiveBaseName = "montifun-language-server"
+  dependsOn ':jar'
+}
+
+def demoModels = "$rootDir/src/test/resources/testinput/validGrammarModels"
+tasks.withType(de.mclsg.task.RunMinimalDemoTask).configureEach { workdir = file(demoModels) }
+
+if ("true" == findProperty('buildVscodePlugin')) {
+  buildMontiFunVscodePlugin.dependsOn packageMontiFunVscodePlugin
+  runMontiFunVscodePluginAttached.modelProjectDir = demoModels
+}

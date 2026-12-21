@@ -1,0 +1,54 @@
+# (c) https://github.com/MontiCore/monticore
+name: Build Language Server
+
+concurrency: # run this workflow only once per "branch"
+  group: ${{ github.repository }}-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [ "dev" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.4
+      - name: Build MontiFun and its editor plugins
+        run: gradle :language-server:packMontiFunLanguageServer :language-server:packageMontiFunVscodePlugin :language-server:montifun-intellij-plugin:buildPlugin -PbuildVscodePlugin=true -PbuildIntelliJPlugin=true
+      - run: |
+          mkdir dist
+          cp target/libs/MCMontiFun.jar dist/
+          cp language-server/target/generated-sources/MontiFun/plugins/montifun-vscode-plugin/*.vsix dist/
+          cp language-server/montifun-intellij-plugin/target/distributions/*.zip dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MontiFun
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: github.repository_owner == 'MontiCore' && github.ref == 'refs/heads/dev'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MontiFun
+          path: dist
+      - run: |
+          gh release delete snapshot -y --cleanup-tag || true
+          gh release create snapshot dist/* --target ${{ github.sha }} -p -t "MontiFun SNAPSHOT" --generate-notes

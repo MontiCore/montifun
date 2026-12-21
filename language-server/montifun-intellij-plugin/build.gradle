@@ -1,0 +1,48 @@
+/* (c) https://github.com/MontiCore/monticore */
+plugins {
+  id 'java'
+  id 'de.monticore.language-server' version "$mc_version"
+  id 'org.jetbrains.intellij.platform' version '2.6.0'
+}
+
+def generated = layout.buildDirectory.dir("generated-sources/MontiFun/plugins/montifun-intellij-plugin").get()
+sourceSets.main.java.srcDir(generated.dir("src/main/java"))
+sourceSets.main.resources.srcDir(generated.dir("src/main/resources"))
+
+repositories {
+  intellijPlatform { defaultRepositories() }
+}
+
+dependencies {
+  implementation "de.monticore.language-server.plugin:monticore-language-server-runtime-intellij:$mc_version"
+  intellijPlatform {
+    intellijIdeaCommunity("2024.2")
+    plugins(["com.redhat.devtools.lsp4ij:0.18.0"])
+  }
+}
+
+intellijPlatform.pluginConfiguration.ideaVersion.untilBuild = provider { null }
+
+def serverJar = project(':language-server').tasks.packMontiFunLanguageServer
+
+task autoconfigure(type: de.mclsg.task.AutoconfigureTask) {
+  mclsg {
+    languageName = "de.monticore.mf.MontiFun"
+    fileExtension = "mfun"
+    modelPath = ["$rootDir/src/main/grammars"]
+    including(de.mclsg.TaskTypes.INTELLIJ_PLUGIN)
+    excluding(de.mclsg.TaskTypes.LANGUAGE_SERVER)
+    excluding(de.mclsg.TaskTypes.BUILD_INTELLIJ_PLUGIN)
+    languageServerJar(serverJar.archiveFile.get().asFile)
+  }
+}
+
+generateMontiFunIntellijPlugin.handCodedDir = layout.projectDirectory.dir("src/main/java")
+compileJava.dependsOn generateMontiFunIntellijPlugin
+patchPluginXml.dependsOn generateMontiFunIntellijPlugin
+copyMontiFunJarIntoIntellijPlugin.dependsOn serverJar
+runIde.args = ["$rootDir/src/test/resources/testinput/validGrammarModels"]
+prepareSandbox {
+  from(generated.dir("bin")) { into("${project.name}/bin") }
+  dependsOn copyMontiFunJarIntoIntellijPlugin
+}
